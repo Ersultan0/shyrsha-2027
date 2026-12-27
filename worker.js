@@ -1,4 +1,4 @@
-const reveal = Date.parse("2026-12-31T23:59:00+05:00"),
+const newYear = Date.parse("2027-01-01T00:00:00+05:00"),
   hour = 3600000;
 const defaults = {
   details: "",
@@ -211,7 +211,7 @@ export default {
           prices,
           hours,
           now,
-          reveal,
+          newYear,
           orders: uid
             ? await all(
                 "SELECT * FROM orders WHERE uid=? ORDER BY created DESC",
@@ -278,7 +278,7 @@ export default {
       if (path === "tree" || path === "wish" || path === "media") {
         const t = await getTree(field(b.tree, 32));
         check(open(t), "closed", 403);
-        const unlocked = now >= reveal && user?.id === t.uid;
+        const unlocked = user?.id === t.uid;
         if (path === "tree") {
           const wishes = await all(
             "SELECT w.id,w.author,w.toy" +
