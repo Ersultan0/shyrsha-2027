@@ -48,7 +48,12 @@ const { id } = await call("g", "wish", {
   amount: 150,
   data: "data:image/jpeg;base64,YWJj",
 });
-for (const who of ["o", "g", "x"]) {
+assert.equal(
+  (await call("o", "tree", { tree })).wishes[0].content,
+  "Private text",
+);
+assert((await call("o", "media", { tree, id })).data);
+for (const who of ["g", "x"]) {
   const data = await call(who, "tree", { tree });
   assert.equal(data.wishes.length, 1);
   assert(!JSON.stringify(data).includes("Private text"));
@@ -67,7 +72,7 @@ await call("o", "logout");
 await call("o", "login", credentials);
 now = Date.parse("2026-12-31T18:58:59Z");
 await call("o", "login", credentials);
-assert.equal((await call("o", "tree", { tree })).unlocked, false);
+assert.equal((await call("o", "tree", { tree })).unlocked, true);
 now += 1000;
 assert.equal(
   (await call("o", "tree", { tree })).wishes[0].content,
@@ -77,5 +82,5 @@ assert((await call("o", "media", { tree, id })).data);
 assert.equal((await call("g", "tree", { tree })).wishes[0].content, undefined);
 await call("g", "media", { tree, id }, 403);
 console.log(
-  "PASS: prices, one tree, expiry, review, owner-only text and media, Almaty unlock time",
+  "PASS: prices, one tree, expiry, review, owner-only text and media, immediate delivery",
 );
