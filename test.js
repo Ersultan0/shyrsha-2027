@@ -65,6 +65,10 @@ await call("g", "pay", { id, payer: "X", time: "10:00" });
 now += 12 * 3600000;
 await call("o", "tree", { tree }, 403);
 await call("o", "pay", { id: tree, payer: "Owner", time: "12:00" });
+env.ADMIN_PASSWORD = crypto.randomUUID().slice(0, 9);
+await call("a", "admin-login", { password: env.ADMIN_PASSWORD }, 403);
+env.ADMIN_PASSWORD += "Z";
+await call("a", "admin-login", { password: env.ADMIN_PASSWORD + "!" }, 403);
 await call("a", "admin-login", { password: env.ADMIN_PASSWORD });
 for (const key of [tree, id])
   await call("a", "decision", { id: key, state: "paid" });

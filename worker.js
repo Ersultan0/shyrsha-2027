@@ -150,7 +150,7 @@ export default {
       if (path === "admin-login") {
         await limit("a", 10);
         check(
-          env.ADMIN_PASSWORD?.length >= 12 &&
+          env.ADMIN_PASSWORD?.length >= 10 &&
             (await hash(field(b.password, 128))) ===
               (await hash(env.ADMIN_PASSWORD)),
           "auth",
