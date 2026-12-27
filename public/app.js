@@ -138,7 +138,7 @@ function timer() {
   return '<div class="timer"></div>';
 }
 function tick() {
-  let secs = Math.max(0, Math.ceil((me.reveal - Date.now() - offset) / 1000));
+  let secs = Math.max(0, Math.ceil((me.newYear - Date.now() - offset) / 1000));
   const tm = $(".timer");
   if (tm)
     tm.innerHTML = secs
@@ -173,7 +173,6 @@ function tick() {
   if (!secs && !opened) {
     opened = true;
     burst();
-    if (view && !view.unlocked && view.id === me.tree?.id) render();
   }
 }
 setInterval(() => {
@@ -194,8 +193,8 @@ function home() {
     ) +
     "</h1><p>" +
     L(
-      "Шыршаңды достарыңа жібер. Олардың тілектерін 31 желтоқсан, 23:59-да аш.",
-      "Поделись ёлкой с друзьями. Открой их пожелания 31 декабря в 23:59.",
+      "Шыршаңды достарыңа жібер. Тілектерді бірден оқы. Оларды тек сен көресің.",
+      "Поделись ёлкой с друзьями. Читай пожелания сразу. Они видны только тебе.",
     ) +
     "</p>" +
     timer() +
@@ -352,8 +351,34 @@ function account() {
       btn("logout", L("Шығу", "Выйти")),
   );
 }
-async function showTree(id) {
-  view = await api("tree", { tree: id });
+let checking = false;
+async function refreshInbox() {
+  const current = view;
+  if (checking || document.hidden || modal.open || !current?.unlocked) return;
+  checking = true;
+  try {
+    const next = await api("tree", { tree: current.id });
+    if (current !== view || modal.open) return;
+    if (!next.unlocked) {
+      await render();
+      return;
+    }
+    if (JSON.stringify(next.wishes) !== JSON.stringify(current.wishes)) {
+      await showTree(current.id, next);
+      tick();
+      toast(L("Тілектер жаңарды", "Пожелания обновлены"));
+    }
+  } catch {
+    if (view === current && navigator.onLine) await render();
+  } finally {
+    checking = false;
+  }
+}
+setInterval(refreshInbox, 5000);
+document.addEventListener("visibilitychange", refreshInbox);
+modal.addEventListener("close", refreshInbox);
+async function showTree(id, next) {
+  view = next || (await api("tree", { tree: id }));
   const mine = me.tree?.id === id,
     w = view.wishes;
   const title = esc(view.name) + L(" · Шырша", " · Ёлка");
@@ -371,13 +396,21 @@ async function showTree(id) {
           ? btn("print", L("PDF ретінде сақтау", "Сохранить PDF"))
           : "<p>" +
             L(
-              "Тілектерді тек шырша иесі 31 желтоқсан, 23:59-да оқи алады.",
-              "Пожелания увидит только владелец 31 декабря в 23:59.",
+              "Тілектерді тек шырша иесі бірден оқи алады.",
+              "Владелец сразу увидит пожелание. Другим гостям видны только имена и игрушки.",
             ) +
             "</p>") +
         '<div class="names">' +
         (w
-          .map((v, i) => btn("letter:" + i, icons[v.toy] + " " + esc(v.author)))
+          .map((v, i) =>
+            btn(
+              "letter:" + i,
+              icons[v.toy] +
+                " " +
+                esc(v.author) +
+                (view.unlocked ? "<br>" + esc(v.content) : ""),
+            ),
+          )
           .join("") ||
           "<small>" +
             L(
@@ -799,8 +832,8 @@ document.addEventListener("click", async (e) => {
       popup(
         L("Қалай жұмыс істейді?", "Как это работает?"),
         L(
-          "① Тегін тіркеліп, ақылы шырша таңда.<br>② Сілтемені достарыңа тарат. Олар тіркелмей-ақ тегін тілек қалдырады.<br>③ 31 желтоқсан 23:59-да (Қазақстан уақыты) тілектеріңді аш.",
-          "① Зарегистрируйся бесплатно и выбери платную ёлку.<br>② Отправь ссылку друзьям. Они могут бесплатно оставить пожелание без регистрации.<br>③ Открой пожелания 31 декабря в 23:59 по времени Казахстана.",
+          "① Тегін тіркеліп, ақылы шырша таңда.<br>② Сілтемені достарыңа тарат. Олар тіркелмей-ақ тегін тілек қалдырады.<br>③ Тілектерді келген бойда оқы. Оларды тек сен көресің.",
+          "① Зарегистрируйся бесплатно и выбери платную ёлку.<br>② Отправь ссылку друзьям. Они могут бесплатно оставить пожелание без регистрации.<br>③ Читай пожелания сразу. Они видны только тебе.",
         ) + btn("start", create, "gold"),
       );
     if (a === "logout") {
