@@ -1,3 +1,4 @@
+import { alertSchema, pushAction, broadcast } from "./alerts.js";
 const newYear = Date.parse("2027-01-01T00:00:00+05:00"),
   hour = 3600000;
 const defaults = {
@@ -8,6 +9,9 @@ const defaults = {
   ],
 };
 const schema = [
+  ...alertSchema,
+  "CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,ref TEXT,amount INTEGER,created INTEGER)",
+
   "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,phone TEXT UNIQUE,name TEXT,pw TEXT,blocked INTEGER DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)",
   "CREATE TABLE IF NOT EXISTS trees(id TEXT PRIMARY KEY,uid TEXT UNIQUE,name TEXT,style INTEGER,blocked INTEGER DEFAULT 0)",
@@ -108,6 +112,40 @@ export default {
         "X-Content-Type-Options": "nosniff",
       };
       const send = (data = {}) => Response.json(data, { headers });
+      const alertsDB = { one, run, all, origin: url.origin };
+      const recent = () =>
+        all("SELECT * FROM alerts ORDER BY id DESC LIMIT 40");
+      async function alertAdmin(kind, ref = "", amount = null) {
+        const row = await one(
+          "INSERT INTO alerts(kind,ref,amount,created) VALUES(?,?,?,?) RETURNING *",
+          kind,
+          ref.slice(0, 8),
+          amount,
+          now,
+        );
+        if (row.id % 100 === 0)
+          ctx.waitUntil(run("DELETE FROM alerts WHERE id<=?", row.id - 500));
+        ctx.waitUntil(
+          broadcast(row, alertsDB).catch(() =>
+            console.warn("Push delivery unavailable"),
+          ),
+        );
+        if (kind === "pay" && env.BOT_TOKEN && env.CHAT_ID) {
+          ctx.waitUntil(
+            fetch(
+              "https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendMessage",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  chat_id: env.CHAT_ID,
+                  text: "Shyrsha • " + row.ref + " • " + url.origin + "/admin",
+                }),
+              },
+            ),
+          );
+        }
+      }
       async function login(id, ttl) {
         const sid = rand() + rand();
         await db.batch([
@@ -176,6 +214,7 @@ export default {
             await password(pw, id),
           );
           check(r.meta.changes, "exists");
+          await alertAdmin("register", id);
           u = { id };
         } else
           check(
@@ -270,6 +309,7 @@ export default {
           ),
           order(id, "tree", b.amount),
         ]);
+        await alertAdmin("tree", id, b.amount);
         return send({ id });
       }
       const wishSQL =
@@ -338,6 +378,7 @@ export default {
         ];
         if (b.data) batch.push(q("INSERT INTO media VALUES(?,?)", id, b.data));
         await db.batch(batch);
+        await alertAdmin("wish", id, amount);
         return send({ id });
       }
       if (path === "pay") {
@@ -351,30 +392,17 @@ export default {
           uid,
         );
         check(r.meta.changes, "exists");
-        if (env.BOT_TOKEN && env.CHAT_ID)
-          ctx.waitUntil(
-            fetch(
-              "https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendMessage",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  chat_id: env.CHAT_ID,
-                  text:
-                    "Shyrsha • " +
-                    b.id.slice(0, 8) +
-                    " • " +
-                    url.origin +
-                    "/admin",
-                }),
-              },
-            ),
-          );
+        const info = await one("SELECT amount FROM orders WHERE id=?", b.id);
+        await alertAdmin("pay", b.id, info.amount);
         return send();
       }
       check(admin, "auth", 403);
+      if (path.startsWith("push-"))
+        return send(await pushAction(path, b, alertsDB, check));
+      if (path === "alerts") return send({ alerts: await recent() });
       if (path === "admin")
         return send({
+          alerts: await recent(),
           cfg,
           users: await all(
             "SELECT u.id,u.phone,u.name,u.blocked,t.id AS tree,t.blocked AS locked FROM users u LEFT JOIN trees t ON u.id=t.uid",
@@ -430,7 +458,7 @@ export default {
           b.id,
         );
       } else check(false);
-      await db.batch([
+      const changes = await db.batch([
         change,
         q(
           "INSERT INTO logs(action,created) VALUES(?,?)",
@@ -438,6 +466,17 @@ export default {
           now,
         ),
       ]);
+      check(changes[0].meta.changes, "exists");
+      let kind = path;
+      if (path === "decision") kind = b.state;
+      if (path === "block") {
+        const target = await one(
+          "SELECT blocked FROM " + (b.tree ? "trees" : "users") + " WHERE id=?",
+          b.id,
+        );
+        kind = target.blocked ? "blocked" : "unblocked";
+      }
+      await alertAdmin(kind, path === "settings" ? "" : b.id);
       return send();
     } catch (e) {
       if (e instanceof Response) return e;

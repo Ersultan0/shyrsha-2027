@@ -59,16 +59,20 @@ if (!process.env.TEST_LOCAL)
         res.end(await r.text());
         return;
       }
-      const p = /^\/[\w-]+\.(css|js)$/.test(url.pathname)
+      const p = /^\/[\w-]+\.(css|js|webmanifest|svg)$/.test(url.pathname)
         ? url.pathname
         : "/index.html";
       res.setHeader(
         "Content-Type",
-        p.endsWith("js")
-          ? "application/javascript"
-          : p.endsWith("css")
-            ? "text/css"
-            : "text/html;charset=utf-8",
+        p.endsWith("webmanifest")
+          ? "application/manifest+json"
+          : p.endsWith("svg")
+            ? "image/svg+xml"
+            : p.endsWith("js")
+              ? "application/javascript"
+              : p.endsWith("css")
+                ? "text/css"
+                : "text/html;charset=utf-8",
       );
       res.end(await readFile("public" + p));
     } catch {

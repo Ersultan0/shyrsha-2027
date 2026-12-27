@@ -1,3 +1,4 @@
+import { attachAlerts } from "./alerts.js";
 import { tree, burst } from "./art.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -235,7 +236,9 @@ function auth(type) {
         pwd + (admin ? " (10+)" : " (8+)"),
         "password",
         "",
-        admin ? 'required minlength="10" maxlength="128"' : 'required minlength="8" maxlength="128"',
+        admin
+          ? 'required minlength="10" maxlength="128"'
+          : 'required minlength="8" maxlength="128"',
       ) +
       (reg
         ? field(
@@ -660,7 +663,7 @@ async function dashboard() {
       L("Түсім", "Выручка") +
       " " +
       orders.reduce((s, o) => s + (o.state === "paid" ? o.amount : 0), 0) +
-      " ₸</div></div><details><summary>" +
+      " ₸</div></div><div id='adminAlerts'></div><details><summary>" +
       L("Баптаулар мен бағалар", "Настройки и цены") +
       '</summary><form id="settings"><label>' +
       L("Төлем деректері", "Реквизиты") +
@@ -765,6 +768,13 @@ async function dashboard() {
       )
       .join("");
   };
+  attachAlerts({
+    api,
+    toast,
+    date,
+    rows: adminData.alerts,
+    refresh: dashboard,
+  });
   $("#search").oninput = list;
   list();
 }

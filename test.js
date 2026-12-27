@@ -70,6 +70,66 @@ await call("a", "admin-login", { password: env.ADMIN_PASSWORD }, 403);
 env.ADMIN_PASSWORD += "Z";
 await call("a", "admin-login", { password: env.ADMIN_PASSWORD + "!" }, 403);
 await call("a", "admin-login", { password: env.ADMIN_PASSWORD });
+await call("g", "alerts", {}, 403);
+await call("o", "push-key", {}, 403);
+const history = (await call("a", "alerts")).alerts;
+assert.deepEqual(
+  history.map((r) => r.kind),
+  ["pay", "pay", "wish", "tree", "register"],
+);
+assert.equal(history[0].amount, 100);
+assert(!JSON.stringify(history).includes("Private text"));
+assert(!JSON.stringify(history).includes(credentials.phone));
+assert(!JSON.stringify(history).includes("Owner"));
+const { key } = await call("a", "push-key");
+assert.equal(key.length, 87);
+assert.equal((await call("a", "push-key")).key, key);
+const client = await crypto.subtle.generateKey(
+  { name: "ECDH", namedCurve: "P-256" },
+  true,
+  ["deriveBits"],
+);
+const endpoint = "https://fcm.googleapis.com/fcm/send/test-only";
+const subscription = {
+  endpoint,
+  keys: {
+    auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString(
+      "base64url",
+    ),
+    p256dh: Buffer.from(
+      await crypto.subtle.exportKey("raw", client.publicKey),
+    ).toString("base64url"),
+  },
+};
+await call("g", "push-on", { subscription, mode: "pay" }, 403);
+await call(
+  "a",
+  "push-on",
+  {
+    subscription: { ...subscription, endpoint: "https://example.org/" },
+    mode: "all",
+  },
+  400,
+);
+const original = globalThis.fetch;
+let sent = 0;
+globalThis.fetch = async (url, request) => {
+  assert.equal(url, endpoint);
+  assert.equal(request.headers["content-encoding"], "aes128gcm");
+  assert(request.headers.authorization.startsWith("vapid "));
+  sent++;
+  return new Response("", { status: 201 });
+};
+await call("a", "push-on", { subscription, mode: "pay" });
+assert.equal((await call("a", "push-status", { endpoint })).mode, "pay");
+assert.equal((await call("a", "push-test", { endpoint })).ok, true);
+assert.equal(sent, 1);
+await call("a", "push-off", { endpoint });
+assert.equal((await call("a", "push-status", { endpoint })).enabled, false);
+globalThis.fetch = original;
+console.log(
+  "PASS: private admin feed, push opt-in, mocked delivery, unsubscribe",
+);
 for (const key of [tree, id])
   await call("a", "decision", { id: key, state: "paid" });
 await call("o", "logout");
