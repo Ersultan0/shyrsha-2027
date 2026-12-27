@@ -232,10 +232,10 @@ function auth(type) {
           )) +
       field(
         "password",
-        pwd + " (8+)",
+        pwd + (admin ? " (12+)" : " (8+)"),
         "password",
         "",
-        'required minlength="8" maxlength="128"',
+        admin ? 'required minlength="12" maxlength="128"' : 'required minlength="8" maxlength="128"',
       ) +
       (reg
         ? field(
